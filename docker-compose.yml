@@ -1,0 +1,49 @@
+version: '3.8'
+
+services:
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0 # Using a stable Confluent Platform ZooKeeper image
+    hostname: zookeeper
+    container_name: zookeeper
+    ports:
+      - "2181:2181" # Default ZooKeeper client port
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    healthcheck:
+      test: ["CMD-SHELL", "echo stat | nc localhost 2181"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0 # Using a stable Confluent Platform Kafka image
+    hostname: kafka
+    container_name: kafka
+    ports:
+      - "9092:9092" # Port for clients to connect to Kafka (matches your application.yml)
+      - "9093:9093" # Port for internal communication within Docker network (optional, but good practice)
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181 # Connects Kafka to the ZooKeeper service
+      #KAFKA_LISTENERS: CLIENT://0.0.0.0:9092,MINIKUBE://0.0.0.0:9093
+      #KAFKA_ADVERTISED_LISTENERS: CLIENT://localhost:9092,MINIKUBE://host.minikube.internal:9093
+      #KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CLIENT:PLAINTEXT,MINIKUBE:PLAINTEXT
+      KAFKA_LISTENERS: INTERNAL://kafka:29092,HOST_PRODUCER://0.0.0.0:9092,MINIKUBE_CONSUMER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,HOST_PRODUCER://localhost:9092,MINIKUBE_CONSUMER://host.minikube.internal:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,HOST_PRODUCER:PLAINTEXT,MINIKUBE_CONSUMER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      #KAFKA_INTER_BROKER_LISTENER_NAME: CLIENT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1 # Recommended for single-node development setup
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+    depends_on:
+      zookeeper:
+        condition: service_healthy # Ensures ZooKeeper is healthy before Kafka starts
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics --bootstrap-server localhost:9092 --list || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    extra_hosts:
+      - "host.minikube.internal:host-gateway"
